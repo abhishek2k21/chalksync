@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ChalkSync go/no-go harness</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 820px; margin: 24px auto; padding: 0 16px; }
+    section { border: 1px solid #ccc; border-radius: 6px; padding: 12px; margin: 12px 0; }
+    pre { white-space: pre-wrap; word-break: break-word; background: #f5f5f5; padding: 8px; min-height: 2em; }
+    .notice { background: #fff6d6; padding: 8px; border-radius: 4px; }
+    button { padding: 6px 14px; margin-right: 8px; }
+    textarea { width: 100%; }
+  </style>
+</head>
+<body>
+  <h1>ChalkSync go/no-go harness</h1>
+  <p>Disposable test page. It proves the Firebase AI Logic hybrid image path. Use staged board photos only: no student names or faces.</p>
+  <p>Browser: <code id="ua"></code></p>
+
+  <section>
+    <h2>1. Initialize local model</h2>
+    <button id="initBtn">Initialize local model</button>
+    <span id="initStatus">not initialized</span>
+  </section>
+
+  <section>
+    <h2>2. Input</h2>
+    <label><input type="radio" name="inputKind" value="image" checked /> Board photo (JPEG/PNG)</label>
+    <label><input type="radio" name="inputKind" value="text" /> Typed board notes (weak-handwriting fallback)</label>
+    <div id="imageInput" style="margin-top:8px">
+      <input type="file" id="fileInput" accept="image/jpeg,image/png" />
+    </div>
+    <div id="textInput" style="margin-top:8px; display:none">
+      <textarea id="typedNotes" rows="6" placeholder="Type what is written on the board (English)"></textarea>
+    </div>
+  </section>
+
+  <section>
+    <h2>3. Generate</h2>
+    <p>Local availability check (read-only, same expectedInputs as the model; does not change routing): <code id="avail">-</code> <button id="availBtn">Re-check</button></p>
+    <p class="notice">Before you generate: if the local model is not available on this device, your photo or text is sent to a cloud-hosted Gemini model through Firebase to create the notes. Use board-only images that are cleared for cloud processing.</p>
+    <button id="genBtn">Generate</button>
+  </section>
+
+  <section>
+    <h2>Result</h2>
+    <p>result.response.inferenceSource (raw): <strong id="source">-</strong> &nbsp; elapsed: <strong id="elapsed">-</strong> ms</p>
+    <pre id="output"></pre>
+    <h3>Error</h3>
+    <pre id="error"></pre>
+  </section>
+
+  <section>
+    <h2>Log</h2>
+    <pre id="log"></pre>
+  </section>
+</body>
+<script type="module" src="/src/main.js"></script>
+</html>
