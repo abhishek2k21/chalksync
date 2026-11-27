@@ -5,8 +5,9 @@
 | Result tonight | Decision |
 | --- | --- |
 | Photo gives accurate notes and quiz answers **offline** | Keep the photo flow. |
-| Model runs locally but **misreads the board** | Try typed notes (text fallback). If they work, pivot to typed notes → revision pack. |
-| **Local inference fails** | Fix the recording setup (machine, Chrome, flags, model download) before building any UI. |
+| Model runs locally but **misreads the board** | Type the same board into **B. Typed board notes** and click **Typed via photo model**. If that works, pivot to typed notes → revision pack. |
+| Chrome reports **image input unavailable** (photo availability line is `"unavailable"`) | Before concluding local text fails, run the **Text-only diagnostic** (separate model, English text in/out only). Check its own availability line and raw `inferenceSource`. If it gives `"on_device"` with a good pack, local text works: pivot to typed notes → revision pack. |
+| **Local inference fails** (photo model and text-only diagnostic both fail on-device) | Fix the recording setup (machine, Chrome, flags, model download) before building any UI. |
 
 **A correct badge proves routing; a correct revision pack proves the product.**
 
@@ -15,11 +16,18 @@ Value proposition (for the eventual project): a tutor at a small coaching centre
 This repo is **only** a go/no-go test. It has one job: prove that the real photo → notes + quiz request runs through Firebase AI Logic hybrid inference, both on-device (offline) and in the cloud (hosted, no debug token). There is no polished UI, no parsing, no editing or export.
 
 What it does:
-`[Initialize local model]` → choose a board photo (JPEG/PNG) **or** type the board notes → `[Generate]` → shows the raw output text, the raw `result.response.inferenceSource` value, elapsed ms, and any error. A **local availability check** line shows the raw result of `LanguageModel.availability()` called with the same `expectedInputs` / `expectedOutputs` as the model (or "LanguageModel undefined"). It is printed before every Generate and is read-only, so it never changes routing. The **Log** panel records every step with timestamps, including the verbatim `result.response.inferenceSource`.
+**A. Photo model:** `[Initialize local model]` → choose a board photo (JPEG/PNG) → `[Generate from photo]`.
+**B. Typed board notes:** one text box, two clearly labelled buttons:
+- **Typed via photo model**: same photo-model config (declares text + image input). Use it when the photo runs but misreads handwriting.
+- **Text-only diagnostic**: a *separate* `PREFER_ON_DEVICE` model whose on-device options declare only English text input and output. It has its own availability line and its own Initialize button. Use it only when Chrome reports image input unavailable, to check whether local text works at all.
 
-Every test uses the **same** `InferenceMode.PREFER_ON_DEVICE` configuration. There are no test-specific code paths. The path that ran is whatever `result.response.inferenceSource` reports. It is never inferred from whether Initialize was clicked, from Wi-Fi state, or from the configured mode.
+Every button shows the raw output text, the raw `result.response.inferenceSource` value, elapsed ms, and any error. A **local availability check** line shows the raw result of `LanguageModel.availability()` called with the same `expectedInputs` / `expectedOutputs` as the model (or "LanguageModel undefined"). It is printed before every Generate and is read-only, so it never changes routing. The **Log** panel records every step with timestamps, including the verbatim `result.response.inferenceSource`.
+
+Photo tests (a), (b), (c) all use the **same** photo-model `InferenceMode.PREFER_ON_DEVICE` configuration. There are no test-specific code paths. The text-only model is a diagnostic only and is never used for the photo tests. The path that ran is whatever `result.response.inferenceSource` reports. It is never inferred from whether Initialize was clicked, from Wi-Fi state, or from the configured mode.
 
 Code that matters: `src/main.js` (imports `firebase/ai`, creates a `PREFER_ON_DEVICE` model with image input declared, calls `initializeDeviceModel()` on a click and `generateContent()` on Generate).
+
+> **App Check fails fast.** Outside `npm run dev` (`import.meta.env.DEV` is false), the page requires `VITE_APPCHECK_MODE=recaptcha` **and** a real `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY` (not empty, not the `.env.example` value or another placeholder). Otherwise it does **not** initialize Firebase or AI at all, shows a red configuration error at the top of the page, logs it, and disables every button. `off`, `debug` or a typo can never silently skip App Check in a hosted build. In `npm run dev`, the allowed modes are `debug`, `recaptcha` (real key required) or `off` (expect 403).
 
 > Use staged board photos only: no student names or faces. Never commit `.env*` files or App Check debug tokens.
 
@@ -61,7 +69,7 @@ Firebase AI Logic needs Chrome desktop 139+ for on-device web inference.
 5. Set up **App Check for the hosted build (reCAPTCHA Enterprise)**:
    - In Google Cloud console (same project), open **Security → reCAPTCHA** and create a **website** key. Add the domains `YOUR_PROJECT.web.app` and `YOUR_PROJECT.firebaseapp.com`. Do **not** add `localhost`.
    - In Firebase console → **Security → App Check → Apps** → your web app, register it with **reCAPTCHA Enterprise** using that site key.
-   - Create `.env.production.local` (git-ignored) with the same Firebase values plus `VITE_APPCHECK_MODE=recaptcha` and `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY=<key>`. The build refuses debug mode outside `npm run dev`.
+   - Create `.env.production.local` (git-ignored) with the same Firebase values plus `VITE_APPCHECK_MODE=recaptcha` and `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY=<key>`. If either value is wrong, the hosted page shows a red configuration error instead of running (see the fail-fast note above). Check for it right after deploying.
 
 ## 3. Run locally
 
@@ -100,19 +108,20 @@ Use a **new, unused** staged board photo for each pass run. Copy the availabilit
 1. Online, open the harness (`npm run dev` or the hosted URL).
 2. Click **Initialize local model** and wait for `initializeDeviceModel() resolved`. The availability line should then read `"available"`.
 3. Turn Wi-Fi off with the page open. **Do not reload.**
-4. Choose an unused board photo and click **Generate**.
-5. Pass: the Log shows `result.response.inferenceSource (raw): "on_device"` **and** the notes and quiz are faithful to that board.
-6. If it runs but misreads the board: select **Typed board notes**, type the same board, and generate again offline. Apply the decision rule at the top.
+4. Choose an unused board photo and click **Generate from photo**.
+5. Pass: the Log shows `[photo model / photo input] result.response.inferenceSource (raw): "on_device"` **and** the notes and quiz are faithful to that board.
+6. If it runs but misreads the board: type the same board into **B** and click **Typed via photo model** (still offline).
+7. If the photo availability line reads `"unavailable"` or the photo request fails on-device: click **Initialize text-only model** (online), then go offline and click **Text-only diagnostic**. Record its availability line and raw source separately. Apply the decision rule at the top.
 
 ### (b) Online, local model confirmed unavailable: cloud
 1. Use a machine or browser where local inference is **confirmed unavailable for the image request**. The harness's local availability check must read `LanguageModel undefined (...)` or `"unavailable"`. A clean Chrome profile alone is **not** proof: if it reads `"downloadable"`, `"downloading"` or `"available"`, pick another environment (for example a machine below the hardware requirements, or a non-Chrome / mobile browser).
 2. Online, open `https://YOUR_PROJECT.web.app` (reCAPTCHA Enterprise build, no debug token).
-3. Use the same steps as (a): you may click Initialize; it doesn't change the test. Choose a board photo and click **Generate**.
+3. Use the same steps as (a): you may click Initialize; it doesn't change the test. Choose a board photo and click **Generate from photo**.
 4. Pass: the Log shows `result.response.inferenceSource (raw): "in_cloud"`, the pack is usable, and there's no 403 error.
 
 ### (c) Hosted URL, offline: repeat before recording
 1. On the recording laptop, online, open the **hosted** URL. Click **Initialize local model** and wait for it to finish.
-2. Turn Wi-Fi off with the page open (no reload). Choose an unused board photo and click **Generate**.
+2. Turn Wi-Fi off with the page open (no reload). Choose an unused board photo and click **Generate from photo**.
 3. Pass: `"on_device"` and a board-faithful pack. Only then record the demo.
 
 Offline claim: "works offline after setup, while the app is open". Don't claim offline launch, because this harness has no cached app shell.
@@ -122,12 +131,13 @@ Offline claim: "works offline after setup, while the app is open". Don't claim o
 ```
 Run #:
 Date/time (IST):
-Test: 1 / 2 / 3
+Test: a / b / c / text-only diagnostic
 URL: localhost | hosted
 Machine + Chrome version (chrome://version):
 Profile: normal | clean
 Network at Generate: online | offline (Wi-Fi off)
 Local availability check (raw, from Log):
+Button: Generate from photo | Typed via photo model | Text-only diagnostic
 Input: image (file name) | typed
 result.response.inferenceSource (raw, from Log):
 Elapsed ms:
