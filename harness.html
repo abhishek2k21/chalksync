@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ChalkSync go/no-go harness (test page)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 820px; margin: 24px auto; padding: 0 16px; }
+    section { border: 1px solid #ccc; border-radius: 6px; padding: 12px; margin: 12px 0; }
+    pre { white-space: pre-wrap; word-break: break-word; background: #f5f5f5; padding: 8px; min-height: 2em; }
+    .notice { background: #fff6d6; padding: 8px; border-radius: 4px; }
+    .config-error { background: #fde2e2; color: #a00000; border: 2px solid #c00000; padding: 12px; border-radius: 6px; font-weight: 600; white-space: pre-wrap; }
+    button { padding: 6px 14px; margin: 4px 8px 4px 0; }
+    textarea { width: 100%; }
+  </style>
+</head>
+<body>
+  <h1>ChalkSync go/no-go harness</h1>
+  <p><a href="/">&larr; Back to the ChalkSync app</a></p>
+  <div id="configError" class="config-error" style="display:none"></div>
+  <p>Disposable test page. It proves the Firebase AI Logic hybrid image path. Use staged board photos only: no student names or faces.</p>
+  <p>Browser: <code id="ua"></code></p>
+  <p class="notice">Before you generate: if the local model is not available on this device, your photo or text is sent to a cloud-hosted Gemini model through Firebase to create the notes. Use board-only images that are cleared for cloud processing.</p>
+
+  <section>
+    <h2>A. Photo model (used for photo tests a, b, c)</h2>
+    <p>Config: <code>PREFER_ON_DEVICE</code>, on-device inputs <code>text(en) + image</code>, output <code>text(en)</code>.</p>
+    <p>Local availability check, photo options (read-only, does not change routing): <code id="avail">-</code> <button id="availBtn">Re-check</button></p>
+    <button id="initBtn">Initialize local model</button>
+    <span id="initStatus">not initialized</span>
+    <div style="margin-top:8px">
+      <input type="file" id="fileInput" accept="image/jpeg,image/png" />
+      <button id="genBtn">Generate from photo</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>B. Typed board notes</h2>
+    <textarea id="typedNotes" rows="6" placeholder="Type what is written on the board (English)"></textarea>
+    <p><button id="typedPhotoBtn">Typed via photo model</button> Same photo-model config as section A (checks handwriting vs. reading when the photo path runs).</p>
+    <hr />
+    <h3>Text-only diagnostic</h3>
+    <p>Separate model: <code>PREFER_ON_DEVICE</code>, on-device input <code>text(en)</code> only, output <code>text(en)</code>. Use it if Chrome reports image input unavailable, before concluding local text fails.</p>
+    <p>Local availability check, text-only options (read-only): <code id="availText">-</code> <button id="availTextBtn">Re-check</button></p>
+    <button id="initTextBtn">Initialize text-only model</button>
+    <span id="initTextStatus">not initialized</span>
+    <div><button id="textOnlyBtn">Text-only diagnostic</button></div>
+  </section>
+
+  <section>
+    <h2>Result</h2>
+    <p>model used: <strong id="modelUsed">-</strong></p>
+    <p>result.response.inferenceSource (raw): <strong id="source">-</strong> &nbsp; elapsed: <strong id="elapsed">-</strong> ms</p>
+    <pre id="output"></pre>
+    <h3>Error</h3>
+    <pre id="error"></pre>
+  </section>
+
+  <section>
+    <h2>Log</h2>
+    <pre id="log"></pre>
+  </section>
+</body>
+<script type="module" src="/src/main.js"></script>
+</html>

@@ -3,62 +3,121 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ChalkSync go/no-go harness</title>
-  <style>
-    body { font-family: system-ui, sans-serif; max-width: 820px; margin: 24px auto; padding: 0 16px; }
-    section { border: 1px solid #ccc; border-radius: 6px; padding: 12px; margin: 12px 0; }
-    pre { white-space: pre-wrap; word-break: break-word; background: #f5f5f5; padding: 8px; min-height: 2em; }
-    .notice { background: #fff6d6; padding: 8px; border-radius: 4px; }
-    .config-error { background: #fde2e2; color: #a00000; border: 2px solid #c00000; padding: 12px; border-radius: 6px; font-weight: 600; white-space: pre-wrap; }
-    button { padding: 6px 14px; margin: 4px 8px 4px 0; }
-    textarea { width: 100%; }
-  </style>
+  <meta name="description" content="ChalkSync turns a photo of the class board into short revision notes and a 3-question quiz. Runs on-device in Chrome when it can, in the cloud when it can't." />
+  <title>ChalkSync: board photo to notes and quiz</title>
+  <link rel="stylesheet" href="/src/styles.css" />
 </head>
 <body>
-  <h1>ChalkSync go/no-go harness</h1>
-  <div id="configError" class="config-error" style="display:none"></div>
-  <p>Disposable test page. It proves the Firebase AI Logic hybrid image path. Use staged board photos only: no student names or faces.</p>
-  <p>Browser: <code id="ua"></code></p>
-  <p class="notice">Before you generate: if the local model is not available on this device, your photo or text is sent to a cloud-hosted Gemini model through Firebase to create the notes. Use board-only images that are cleared for cloud processing.</p>
-
-  <section>
-    <h2>A. Photo model (used for photo tests a, b, c)</h2>
-    <p>Config: <code>PREFER_ON_DEVICE</code>, on-device inputs <code>text(en) + image</code>, output <code>text(en)</code>.</p>
-    <p>Local availability check, photo options (read-only, does not change routing): <code id="avail">-</code> <button id="availBtn">Re-check</button></p>
-    <button id="initBtn">Initialize local model</button>
-    <span id="initStatus">not initialized</span>
-    <div style="margin-top:8px">
-      <input type="file" id="fileInput" accept="image/jpeg,image/png" />
-      <button id="genBtn">Generate from photo</button>
+  <header class="topbar">
+    <div class="wrap">
+      <div class="brand"><span class="logo" aria-hidden="true">✎</span> ChalkSync</div>
+      <p class="tagline">Board photo &rarr; short notes + 3-question quiz, for tutors at small coaching centres.</p>
     </div>
-  </section>
+  </header>
 
-  <section>
-    <h2>B. Typed board notes</h2>
-    <textarea id="typedNotes" rows="6" placeholder="Type what is written on the board (English)"></textarea>
-    <p><button id="typedPhotoBtn">Typed via photo model</button> Same photo-model config as section A (checks handwriting vs. reading when the photo path runs).</p>
-    <hr />
-    <h3>Text-only diagnostic</h3>
-    <p>Separate model: <code>PREFER_ON_DEVICE</code>, on-device input <code>text(en)</code> only, output <code>text(en)</code>. Use it if Chrome reports image input unavailable, before concluding local text fails.</p>
-    <p>Local availability check, text-only options (read-only): <code id="availText">-</code> <button id="availTextBtn">Re-check</button></p>
-    <button id="initTextBtn">Initialize text-only model</button>
-    <span id="initTextStatus">not initialized</span>
-    <div><button id="textOnlyBtn">Text-only diagnostic</button></div>
-  </section>
+  <main class="wrap">
+    <div id="configError" class="alert alert-error" hidden></div>
 
-  <section>
-    <h2>Result</h2>
-    <p>model used: <strong id="modelUsed">-</strong></p>
-    <p>result.response.inferenceSource (raw): <strong id="source">-</strong> &nbsp; elapsed: <strong id="elapsed">-</strong> ms</p>
-    <pre id="output"></pre>
-    <h3>Error</h3>
-    <pre id="error"></pre>
-  </section>
+    <!-- 1. Setup -->
+    <section class="card" id="setupCard">
+      <h2><span class="step">1</span> On-device AI setup</h2>
+      <p class="status-line">
+        <span id="availDot" class="dot dot-grey" aria-hidden="true"></span>
+        <span id="availText">Checking this device&hellip;</span>
+      </p>
+      <p class="muted" id="availHelp"></p>
+      <div class="row">
+        <button id="prepareBtn" class="btn btn-secondary" type="button">Prepare on-device AI</button>
+        <button id="recheckBtn" class="btn btn-link" type="button">Re-check</button>
+      </div>
+      <div id="progressWrap" class="progress" hidden>
+        <div id="progressBar" class="progress-bar" style="width:0%"></div>
+      </div>
+      <p id="prepareStatus" class="muted small"></p>
+      <p class="small muted">Works offline after setup, while the app is open.</p>
+    </section>
 
-  <section>
-    <h2>Log</h2>
-    <pre id="log"></pre>
-  </section>
+    <!-- 2. Photo -->
+    <section class="card">
+      <h2><span class="step">2</span> Board photo</h2>
+      <p class="muted">Use a JPEG or PNG of the board or notebook page. Staged boards only: no student names or faces.</p>
+      <div class="row">
+        <label class="btn btn-secondary file-btn">
+          Take photo
+          <input id="cameraInput" type="file" accept="image/jpeg,image/png" capture="environment" />
+        </label>
+        <label class="btn btn-secondary file-btn">
+          Choose photo
+          <input id="fileInput" type="file" accept="image/jpeg,image/png" />
+        </label>
+      </div>
+      <div id="previewWrap" class="preview" hidden>
+        <img id="preview" alt="Selected board photo" />
+        <p id="fileMeta" class="small muted"></p>
+      </div>
+    </section>
+
+    <!-- 3. Generate -->
+    <section class="card">
+      <h2><span class="step">3</span> Generate</h2>
+      <div class="notice" id="cloudNotice">
+        <strong>Before you generate:</strong> ChalkSync tries the AI built into Chrome on this device first.
+        If on-device AI isn&rsquo;t available, your photo is sent to Google&rsquo;s cloud (Gemini through Firebase) to make the notes.
+        <div class="notice-status">Right now: <strong id="noticeStatus">checking&hellip;</strong></div>
+      </div>
+      <button id="generateBtn" class="btn btn-primary btn-big" type="button" disabled>Generate notes + quiz</button>
+      <p id="genStatus" class="small muted" aria-live="polite"></p>
+    </section>
+
+    <!-- Result -->
+    <section class="card" id="resultCard" hidden>
+      <div class="result-head">
+        <h2>Revision pack</h2>
+        <span id="badge" class="badge" hidden></span>
+      </div>
+      <p id="resultMeta" class="small muted"></p>
+
+      <div id="errorBox" class="alert alert-error" hidden></div>
+      <div id="notBoardBox" class="alert alert-info" hidden></div>
+
+      <div id="packBox" hidden>
+        <h3 id="packTitle">Notes</h3>
+        <ul id="notesList" class="notes"></ul>
+        <p id="unreadable" class="small warn" hidden></p>
+        <h3>Quiz</h3>
+        <ol id="quizList" class="quiz"></ol>
+        <div class="row">
+          <button id="copyBtn" class="btn btn-secondary" type="button">Copy pack</button>
+          <span id="copyStatus" class="small muted"></span>
+        </div>
+      </div>
+
+      <div id="rawBox" hidden>
+        <p class="small muted">The model didn&rsquo;t return the expected format, so here is its answer as written:</p>
+        <pre id="rawText" class="raw"></pre>
+      </div>
+    </section>
+
+    <!-- Diagnostics -->
+    <details class="card diag">
+      <summary>Diagnostics and log</summary>
+      <dl class="kv">
+        <dt>result.response.inferenceSource (raw)</dt><dd id="dSource">-</dd>
+        <dt>Elapsed</dt><dd id="dElapsed">-</dd>
+        <dt>Local availability (raw)</dt><dd id="dAvail">-</dd>
+        <dt>Cloud model</dt><dd id="dCloud">-</dd>
+        <dt>Browser</dt><dd id="dUa" class="small">-</dd>
+      </dl>
+      <pre id="log" class="log"></pre>
+      <p class="small"><a href="/harness.html">Open the original go/no-go test page</a></p>
+    </details>
+  </main>
+
+  <footer class="wrap footer small muted">
+    Built with Firebase AI Logic hybrid inference (<code>PREFER_ON_DEVICE</code>). Apache-2.0.
+    <a href="https://github.com/abhishek2k21/chalksync">Source on GitHub</a>
+  </footer>
+
+  <script type="module" src="/src/app.js"></script>
 </body>
-<script type="module" src="/src/main.js"></script>
 </html>
